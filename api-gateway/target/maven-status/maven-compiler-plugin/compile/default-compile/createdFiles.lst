@@ -1,0 +1,3 @@
+com\bookmyshow\apigateway\ApiGatewayApplication.class
+com\bookmyshow\apigateway\filter\LoggingFilter.class
+com\bookmyshow\apigateway\controller\FallbackController.class

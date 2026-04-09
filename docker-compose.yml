@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+
+  users-db:
+    image: postgres:15
+    container_name: users-db
+    environment:
+      POSTGRES_DB: users_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Atharva@2002
+    ports:
+      - "5432:5432"
+    volumes:
+      - users_data:/var/lib/postgresql/data
+
+  movies-db:
+    image: postgres:15
+    container_name: movies-db
+    environment:
+      POSTGRES_DB: movies_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Atharva@2002
+    ports:
+      - "5433:5432"
+    volumes:
+      - movies_data:/var/lib/postgresql/data
+
+  bookings-db:
+    image: postgres:15
+    container_name: booking-db
+    environment:
+      POSTGRES_DB: booking_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Atharva@2002
+    ports:
+      - "5434:5432"
+    volumes:
+      - bookings_data:/var/lib/postgresql/data
+
+  payments-db:
+    image: postgres:15
+    container_name: payments-db
+    environment:
+      POSTGRES_DB: payments_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Atharva@2002
+    ports:
+      - "5435:5432"
+    volumes:
+      - payments_data:/var/lib/postgresql/data
+
+  notifications-db:
+    image: postgres:15
+    container_name: notifications-db
+    environment:
+      POSTGRES_DB: notifications_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Atharva@2002
+    ports:
+      - "5436:5432"
+    volumes:
+      - notifications_data:/var/lib/postgresql/data
+
+volumes:
+  users_data:
+  movies_data:
+  bookings_data:
+  payments_data:
+  notifications_data:

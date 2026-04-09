@@ -1,0 +1,283 @@
+{
+  "info": {
+    "name": "BookMyShow - Booking Service API",
+    "description": "Postman collection for BookMyShow microservices - Booking Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Booking Service",
+      "item": [
+        {
+          "name": "1. Create Booking (PENDING)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"showId\": 1,\n  \"seatIds\": [1, 2, 3]\n}"
+            },
+            "url": {
+              "raw": "http://localhost:8083/api/bookings",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8083",
+              "path": [
+                "api",
+                "bookings"
+              ]
+            },
+            "description": "Create a new booking in PENDING state.\n\nThis endpoint:\n1. Validates show exists and is SCHEDULED\n2. Validates requested seats are AVAILABLE\n3. Calculates total amount\n4. Creates PENDING booking\n5. Marks seats as BOOKED in movie-service\n\nNext step: Call Confirm Payment endpoint with the booking ID returned here."
+          },
+          "response": []
+        },
+        {
+          "name": "2. Confirm Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": 1,\n  \"amount\": 750,\n  \"paymentMethod\": \"CARD\"\n}"
+            },
+            "url": {
+              "raw": "http://localhost:8083/api/bookings/confirm-payment",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8083",
+              "path": [
+                "api",
+                "bookings",
+                "confirm-payment"
+              ]
+            },
+            "description": "Confirm payment for a PENDING booking.\n\nThis endpoint:\n1. Validates booking is in PENDING state\n2. Calls payment-service to process payment\n3. On success: Updates booking to CONFIRMED and stores paymentId\n4. On failure: Reverts booking to CANCELLED and releases seats\n5. Sends booking confirmation notification\n\nPayment Methods: CARD, UPI, NETBANKING"
+          },
+          "response": []
+        },
+        {
+          "name": "3. Cancel Booking",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8083/api/bookings/1/cancel",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8083",
+              "path": [
+                "api",
+                "bookings",
+                "1",
+                "cancel"
+              ]
+            },
+            "description": "Cancel a PENDING or CONFIRMED booking.\n\nThis endpoint:\n1. Validates booking exists\n2. Validates booking is not already CANCELLED or EXPIRED\n3. Updates booking status to CANCELLED\n4. Releases all seats back to AVAILABLE\n5. Sends cancellation notification\n\nNote: Replace '1' in the URL with the actual booking ID"
+          },
+          "response": []
+        }
+      ],
+      "description": "Booking Service endpoints for managing movie ticket bookings"
+    },
+    {
+      "name": "Test Workflow",
+      "item": [
+        {
+          "name": "Complete Booking Flow",
+          "item": [
+            {
+              "name": "Step 1: Create Booking for Show 1",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": 1,\n  \"showId\": 1,\n  \"seatIds\": [1, 2]\n}"
+                },
+                "url": {
+                  "raw": "http://localhost:8083/api/bookings",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8083",
+                  "path": [
+                    "api",
+                    "bookings"
+                  ]
+                },
+                "description": "Creates a booking for 2 seats. Save the booking ID from the response to use in next step."
+              },
+              "response": []
+            },
+            {
+              "name": "Step 2: Process Payment for Booking",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"bookingId\": 1,\n  \"amount\": 500,\n  \"paymentMethod\": \"UPI\"\n}"
+                },
+                "url": {
+                  "raw": "http://localhost:8083/api/bookings/confirm-payment",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8083",
+                  "path": [
+                    "api",
+                    "bookings",
+                    "confirm-payment"
+                  ]
+                },
+                "description": "Confirms payment and converts booking from PENDING to CONFIRMED. Use the booking ID from Step 1."
+              },
+              "response": []
+            },
+            {
+              "name": "Step 3: Cancel the Confirmed Booking",
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:8083/api/bookings/1/cancel",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "8083",
+                  "path": [
+                    "api",
+                    "bookings",
+                    "1",
+                    "cancel"
+                  ]
+                },
+                "description": "Cancels the confirmed booking and releases seats. Use the booking ID from Step 1."
+              },
+              "response": []
+            }
+          ],
+          "description": "Complete workflow demonstrating the full booking lifecycle: Create → Confirm Payment → Cancel"
+        },
+        {
+          "name": "Error Scenario: Invalid Seats",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"showId\": 1,\n  \"seatIds\": [999]\n}"
+            },
+            "url": {
+              "raw": "http://localhost:8083/api/bookings",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8083",
+              "path": [
+                "api",
+                "bookings"
+              ]
+            },
+            "description": "Tests error handling: Attempts to book a non-existent seat.\nExpected error: \"Seat 999 is already booked or does not belong to this show\""
+          },
+          "response": []
+        },
+        {
+          "name": "Error Scenario: Invalid Show",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"showId\": 999,\n  \"seatIds\": [1, 2]\n}"
+            },
+            "url": {
+              "raw": "http://localhost:8083/api/bookings",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8083",
+              "path": [
+                "api",
+                "bookings"
+              ]
+            },
+            "description": "Tests error handling: Attempts to book a non-existent show.\nExpected error: \"Show not found: 999\""
+          },
+          "response": []
+        }
+      ],
+      "description": "Sample workflows and error scenarios to test the booking service"
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8083",
+      "type": "string"
+    },
+    {
+      "key": "booking_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "show_id",
+      "value": "1",
+      "type": "string"
+    }
+  ]
+}
+

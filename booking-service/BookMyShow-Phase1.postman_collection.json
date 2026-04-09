@@ -1,0 +1,402 @@
+{
+  "info": {
+    "name": "BookMyShow - Phase 1",
+    "_postman_id": "bms-phase1-collection",
+    "description": "Full end-to-end test collection for BookMyShow Phase 1.\n\nSTART ORDER:\n1. Register User\n2. Login User (token auto-saved)\n3. Create Movie\n4. Create Show\n5. Get Available Seats\n6. Create Booking\n7. Confirm Payment\n8. Check Notifications\n\nBase URL via Gateway: http://localhost:8080\nOr hit services directly on ports 8081-8085.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway",           "value": "http://localhost:8080" },
+    { "key": "user_service",      "value": "http://localhost:8081" },
+    { "key": "movie_service",     "value": "http://localhost:8082" },
+    { "key": "booking_service",   "value": "http://localhost:8083" },
+    { "key": "payment_service",   "value": "http://localhost:8084" },
+    { "key": "notification_service", "value": "http://localhost:8085" },
+    { "key": "token",             "value": "" },
+    { "key": "userId",            "value": "" },
+    { "key": "movieId",           "value": "" },
+    { "key": "showId",            "value": "" },
+    { "key": "bookingId",         "value": "" },
+    { "key": "paymentId",         "value": "" },
+    { "key": "seatId1",           "value": "" },
+    { "key": "seatId2",           "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. User Service",
+      "item": [
+        {
+          "name": "Register User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.token) pm.collectionVariables.set('token', res.token);",
+                  "if (res.user && res.user.id) pm.collectionVariables.set('userId', res.user.id);",
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Token present', () => pm.expect(res.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{user_service}}/api/users/register", "host": ["{{user_service}}"], "path": ["api","users","register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Rahul Sharma\",\n  \"email\": \"rahul@test.com\",\n  \"phone\": \"9876543210\",\n  \"password\": \"pass1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.token) pm.collectionVariables.set('token', res.token);",
+                  "if (res.user && res.user.id) pm.collectionVariables.set('userId', res.user.id);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JWT returned', () => pm.expect(res.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{user_service}}/api/users/login", "host": ["{{user_service}}"], "path": ["api","users","login"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rahul@test.com\",\n  \"password\": \"pass1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{user_service}}/api/users/{{userId}}", "host": ["{{user_service}}"], "path": ["api","users","{{userId}}"] }
+          }
+        },
+        {
+          "name": "Get All Users",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{user_service}}/api/users", "host": ["{{user_service}}"], "path": ["api","users"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Movie Service",
+      "item": [
+        {
+          "name": "Create Movie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('movieId', res.id);",
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{movie_service}}/api/movies", "host": ["{{movie_service}}"], "path": ["api","movies"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"RRR\",\n  \"description\": \"Epic historical action drama\",\n  \"genre\": \"Action\",\n  \"language\": \"Telugu\",\n  \"durationMinutes\": 187,\n  \"posterUrl\": \"https://example.com/rrr.jpg\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get All Movies",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{movie_service}}/api/movies", "host": ["{{movie_service}}"], "path": ["api","movies"] }
+          }
+        },
+        {
+          "name": "Get Active Movies",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{movie_service}}/api/movies?activeOnly=true", "host": ["{{movie_service}}"], "path": ["api","movies"], "query": [{ "key": "activeOnly", "value": "true" }] }
+          }
+        },
+        {
+          "name": "Create Show",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('showId', res.id);",
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{movie_service}}/api/movies/shows", "host": ["{{movie_service}}"], "path": ["api","movies","shows"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movieId\": {{movieId}},\n  \"theaterName\": \"PVR Phoenix\",\n  \"theaterCity\": \"Mumbai\",\n  \"showTime\": \"2026-12-01T18:00:00\",\n  \"price\": 250.00,\n  \"totalSeats\": 30\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Shows by Movie",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{movie_service}}/api/movies/{{movieId}}/shows", "host": ["{{movie_service}}"], "path": ["api","movies","{{movieId}}","shows"] }
+          }
+        },
+        {
+          "name": "Get Available Shows (by city)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{movie_service}}/api/movies/{{movieId}}/shows/available?city=Mumbai",
+              "host": ["{{movie_service}}"], "path": ["api","movies","{{movieId}}","shows","available"],
+              "query": [{ "key": "city", "value": "Mumbai" }]
+            }
+          }
+        },
+        {
+          "name": "Get All Seats for Show",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{movie_service}}/api/movies/shows/{{showId}}/seats", "host": ["{{movie_service}}"], "path": ["api","movies","shows","{{showId}}","seats"] }
+          }
+        },
+        {
+          "name": "Get Available Seats for Show",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.length >= 2) {",
+                  "  pm.collectionVariables.set('seatId1', res[0].id);",
+                  "  pm.collectionVariables.set('seatId2', res[1].id);",
+                  "  console.log('Seat IDs saved:', res[0].id, res[1].id);",
+                  "}",
+                  "pm.test('Has available seats', () => pm.expect(res.length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{movie_service}}/api/movies/shows/{{showId}}/seats/available", "host": ["{{movie_service}}"], "path": ["api","movies","shows","{{showId}}","seats","available"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Booking Service",
+      "item": [
+        {
+          "name": "Create Booking (PENDING)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.id) pm.collectionVariables.set('bookingId', res.id);",
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Status is PENDING', () => pm.expect(res.status).to.equal('PENDING'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{booking_service}}/api/bookings", "host": ["{{booking_service}}"], "path": ["api","bookings"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"showId\": {{showId}},\n  \"seatIds\": [{{seatId1}}, {{seatId2}}]\n}"
+            }
+          }
+        },
+        {
+          "name": "Confirm Payment (CONFIRMED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var res = pm.response.json();",
+                  "if (res.paymentId) pm.collectionVariables.set('paymentId', res.paymentId);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is CONFIRMED', () => pm.expect(res.status).to.equal('CONFIRMED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{booking_service}}/api/bookings/confirm-payment", "host": ["{{booking_service}}"], "path": ["api","bookings","confirm-payment"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"amount\": 500.00,\n  \"paymentMethod\": \"UPI\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Booking by ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{booking_service}}/api/bookings/{{bookingId}}", "host": ["{{booking_service}}"], "path": ["api","bookings","{{bookingId}}"] }
+          }
+        },
+        {
+          "name": "Get Bookings by User",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{booking_service}}/api/bookings/user/{{userId}}", "host": ["{{booking_service}}"], "path": ["api","bookings","user","{{userId}}"] }
+          }
+        },
+        {
+          "name": "Cancel Booking",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{booking_service}}/api/bookings/{{bookingId}}/cancel", "host": ["{{booking_service}}"], "path": ["api","bookings","{{bookingId}}","cancel"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Payment Service",
+      "item": [
+        {
+          "name": "Get Payment by ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{payment_service}}/api/payments/{{paymentId}}", "host": ["{{payment_service}}"], "path": ["api","payments","{{paymentId}}"] }
+          }
+        },
+        {
+          "name": "Get Payments by Booking",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{payment_service}}/api/payments/booking/{{bookingId}}", "host": ["{{payment_service}}"], "path": ["api","payments","booking","{{bookingId}}"] }
+          }
+        },
+        {
+          "name": "Process Payment (direct)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{payment_service}}/api/payments/process", "host": ["{{payment_service}}"], "path": ["api","payments","process"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": {{bookingId}},\n  \"amount\": 500.00,\n  \"paymentMethod\": \"CARD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Refund Payment",
+          "request": {
+            "method": "PUT",
+            "url": { "raw": "{{payment_service}}/api/payments/{{paymentId}}/refund", "host": ["{{payment_service}}"], "path": ["api","payments","{{paymentId}}","refund"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Notification Service",
+      "item": [
+        {
+          "name": "Get Notifications by User",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{notification_service}}/api/notifications/user/{{userId}}", "host": ["{{notification_service}}"], "path": ["api","notifications","user","{{userId}}"] }
+          }
+        },
+        {
+          "name": "Get Notifications by Booking",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{notification_service}}/api/notifications/booking/{{bookingId}}", "host": ["{{notification_service}}"], "path": ["api","notifications","booking","{{bookingId}}"] }
+          }
+        },
+        {
+          "name": "Send Notification (direct test)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{notification_service}}/api/notifications/send", "host": ["{{notification_service}}"], "path": ["api","notifications","send"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"type\": \"GENERAL\",\n  \"message\": \"Test notification from Postman\",\n  \"bookingId\": {{bookingId}}\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Via API Gateway (port 8080)",
+      "item": [
+        {
+          "name": "GW → Register User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{gateway}}/api/users/register", "host": ["{{gateway}}"], "path": ["api","users","register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Priya Singh\",\n  \"email\": \"priya@test.com\",\n  \"phone\": \"9123456780\",\n  \"password\": \"mypass99\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GW → Get All Movies",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/movies", "host": ["{{gateway}}"], "path": ["api","movies"] }
+          }
+        },
+        {
+          "name": "GW → Get Available Seats",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{gateway}}/api/movies/shows/{{showId}}/seats/available", "host": ["{{gateway}}"], "path": ["api","movies","shows","{{showId}}","seats","available"] }
+          }
+        },
+        {
+          "name": "GW → Create Booking",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{gateway}}/api/bookings", "host": ["{{gateway}}"], "path": ["api","bookings"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"showId\": {{showId}},\n  \"seatIds\": [{{seatId1}}, {{seatId2}}]\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
