@@ -1,39 +1,36 @@
 package com.bookmyshow.bookingservice.controller;
 
 import com.bookmyshow.bookingservice.dto.BookingDTO;
+import com.bookmyshow.bookingservice.redis.SeatLockService;
 import com.bookmyshow.bookingservice.service.BookingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/bookings")
 @RequiredArgsConstructor
 public class BookingController {
 
-    private final BookingService bookingService;
+    private final BookingService  bookingService;
+    private final SeatLockService seatLockService;
 
-    /** Step 1: Reserve seats → returns PENDING booking */
+    /**
+     * POST /api/bookings
+     * Phase 2: Creates PENDING booking → locks seats in Redis → publishes to Kafka.
+     * Payment is processed ASYNCHRONOUSLY by payment-service.
+     * Poll GET /api/bookings/{id} to check final status.
+     */
     @PostMapping
     public ResponseEntity<BookingDTO.BookingResponse> createBooking(
             @Valid @RequestBody BookingDTO.BookingRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(bookingService.createBooking(req));
-    }
-
-    /** Step 2: Pay → returns CONFIRMED or throws on failure */
-    @PostMapping("/confirm-payment")
-    public ResponseEntity<BookingDTO.BookingResponse> confirmPayment(
-            @Valid @RequestBody BookingDTO.PaymentRequest req) {
-        return ResponseEntity.ok(bookingService.confirmPayment(req));
-    }
-
-    @PutMapping("/{id}/cancel")
-    public ResponseEntity<BookingDTO.BookingResponse> cancelBooking(@PathVariable Long id) {
-        return ResponseEntity.ok(bookingService.cancelBooking(id));
+        BookingDTO.BookingResponse resp = bookingService.createBooking(req);
+        resp.setMessage("Booking initiated. Payment processing asynchronously. Poll status at GET /api/bookings/" + resp.getId());
+        return ResponseEntity.accepted().body(resp);  // 202 Accepted — async flow
     }
 
     @GetMapping("/{id}")
@@ -42,12 +39,26 @@ public class BookingController {
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<BookingDTO.BookingResponse>> getByUser(@PathVariable Long userId) {
+    public ResponseEntity<List<BookingDTO.BookingResponse>> getBookingsByUser(@PathVariable Long userId) {
         return ResponseEntity.ok(bookingService.getBookingsByUser(userId));
     }
 
     @GetMapping("/show/{showId}")
-    public ResponseEntity<List<BookingDTO.BookingResponse>> getByShow(@PathVariable Long showId) {
+    public ResponseEntity<List<BookingDTO.BookingResponse>> getBookingsByShow(@PathVariable Long showId) {
         return ResponseEntity.ok(bookingService.getBookingsByShow(showId));
+    }
+
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<BookingDTO.BookingResponse> cancelBooking(@PathVariable Long id) {
+        return ResponseEntity.ok(bookingService.cancelBooking(id));
+    }
+
+    /**
+     * GET /api/bookings/seat-locks/{showId}
+     * Debug endpoint: view all active Redis seat locks for a show.
+     */
+    @GetMapping("/seat-locks/{showId}")
+    public ResponseEntity<Map<String, String>> getSeatLocks(@PathVariable Long showId) {
+        return ResponseEntity.ok(seatLockService.getShowLocks(showId));
     }
 }

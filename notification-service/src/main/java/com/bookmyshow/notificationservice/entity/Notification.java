@@ -20,32 +20,24 @@ public class Notification {
 
     private Long bookingId;
 
-    @Enumerated(EnumType.STRING)
+    // ✅ Phase 2: stored as String so Kafka events can pass free-text type
     @Column(nullable = false)
-    private NotificationType type;
+    private String type;
+
+    private String subject;
 
     @Column(columnDefinition = "TEXT", nullable = false)
     private String message;
 
     @Enumerated(EnumType.STRING)
-    private NotificationStatus status = NotificationStatus.SENT;
+    private NotificationStatus status;
 
     private String failureReason;
+
+    private LocalDateTime sentAt;
 
     @CreationTimestamp
     private LocalDateTime createdAt;
 
-    public enum NotificationType {
-        BOOKING_CONFIRMED,
-        BOOKING_CANCELLED,
-        PAYMENT_SUCCESS,
-        PAYMENT_FAILED,
-        GENERAL
-    }
-
-    public enum NotificationStatus {
-        SENT,
-        FAILED,
-        PENDING
-    }
+    public enum NotificationStatus { SENT, FAILED, PENDING }
 }

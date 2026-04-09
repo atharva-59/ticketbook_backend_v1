@@ -15,6 +15,8 @@ public class BookingDTO {
         @NotNull  private Long       userId;
         @NotNull  private Long       showId;
         @NotEmpty private List<Long> seatIds;
+        // ✅ Phase 2: payment method now part of booking request (passed through Kafka to payment-service)
+        private String paymentMethod = "UPI";  // CARD | UPI | NETBANKING | WALLET
     }
 
     @Data
@@ -31,12 +33,7 @@ public class BookingDTO {
         private String        status;
         private String        paymentId;
         private LocalDateTime createdAt;
-    }
-
-    @Data
-    public static class PaymentRequest {
-        @NotNull private Long       bookingId;
-        @NotNull private BigDecimal amount;
-        @NotNull private String     paymentMethod;  // CARD, UPI, NETBANKING
+        // Phase 2: inform client the flow is async
+        private String        message;
     }
 }

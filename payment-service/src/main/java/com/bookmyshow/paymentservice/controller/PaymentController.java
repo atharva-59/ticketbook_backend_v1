@@ -2,14 +2,16 @@ package com.bookmyshow.paymentservice.controller;
 
 import com.bookmyshow.paymentservice.dto.PaymentDTO;
 import com.bookmyshow.paymentservice.service.PaymentService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Phase 2: Payment is processed via Kafka (no POST endpoint needed).
+ * These endpoints are for querying payment status only.
+ */
 @RestController
 @RequestMapping("/api/payments")
 @RequiredArgsConstructor
@@ -17,32 +19,18 @@ public class PaymentController {
 
     private final PaymentService paymentService;
 
-    /**
-     * Called by booking-service internally.
-     * Can also be called directly for testing.
-     */
-    @PostMapping("/process")
-    public ResponseEntity<PaymentDTO.PaymentResponse> processPayment(
-            @Valid @RequestBody PaymentDTO.PaymentRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(paymentService.processPayment(req));
-    }
-
-    @GetMapping("/{paymentId}")
-    public ResponseEntity<PaymentDTO.PaymentResponse> getByPaymentId(
-            @PathVariable String paymentId) {
-        return ResponseEntity.ok(paymentService.getByPaymentId(paymentId));
+    @GetMapping("/{id}")
+    public ResponseEntity<PaymentDTO.PaymentResponse> getPayment(@PathVariable Long id) {
+        return ResponseEntity.ok(paymentService.getPaymentById(id));
     }
 
     @GetMapping("/booking/{bookingId}")
-    public ResponseEntity<List<PaymentDTO.PaymentResponse>> getByBookingId(
-            @PathVariable Long bookingId) {
-        return ResponseEntity.ok(paymentService.getByBookingId(bookingId));
+    public ResponseEntity<PaymentDTO.PaymentResponse> getByBooking(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(paymentService.getPaymentByBookingId(bookingId));
     }
 
-    @PutMapping("/{paymentId}/refund")
-    public ResponseEntity<PaymentDTO.PaymentResponse> refund(
-            @PathVariable String paymentId) {
-        return ResponseEntity.ok(paymentService.refund(paymentId));
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<List<PaymentDTO.PaymentResponse>> getByUser(@PathVariable Long userId) {
+        return ResponseEntity.ok(paymentService.getPaymentsByUser(userId));
     }
 }

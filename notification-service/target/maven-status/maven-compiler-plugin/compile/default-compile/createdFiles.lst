@@ -1,11 +1,14 @@
-com\bookmyshow\notificationservice\entity\Notification$NotificationType.class
 com\bookmyshow\notificationservice\dto\NotificationDTO$NotificationRequest.class
 com\bookmyshow\notificationservice\dto\NotificationDTO.class
 com\bookmyshow\notificationservice\entity\Notification$NotificationBuilder.class
 com\bookmyshow\notificationservice\NotificationServiceApplication.class
-com\bookmyshow\notificationservice\repository\NotificationRepository.class
-com\bookmyshow\notificationservice\dto\NotificationDTO$NotificationResponse.class
+com\bookmyshow\notificationservice\kafka\event\PaymentProcessedEvent.class
 com\bookmyshow\notificationservice\entity\Notification$NotificationStatus.class
 com\bookmyshow\notificationservice\entity\Notification.class
 com\bookmyshow\notificationservice\service\NotificationService.class
 com\bookmyshow\notificationservice\controller\NotificationController.class
+com\bookmyshow\notificationservice\kafka\consumer\NotificationConsumer.class
+com\bookmyshow\notificationservice\config\KafkaConfig.class
+com\bookmyshow\notificationservice\kafka\event\PaymentProcessedEvent$PaymentProcessedEventBuilder.class
+com\bookmyshow\notificationservice\repository\NotificationRepository.class
+com\bookmyshow\notificationservice\dto\NotificationDTO$NotificationResponse.class

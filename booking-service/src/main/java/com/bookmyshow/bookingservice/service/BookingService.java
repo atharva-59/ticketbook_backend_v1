@@ -5,6 +5,9 @@ import com.bookmyshow.bookingservice.dto.BookingDTO;
 import com.bookmyshow.bookingservice.entity.Booking;
 import com.bookmyshow.bookingservice.exception.BusinessException;
 import com.bookmyshow.bookingservice.exception.ResourceNotFoundException;
+import com.bookmyshow.bookingservice.kafka.event.BookingCreatedEvent;
+import com.bookmyshow.bookingservice.kafka.producer.BookingEventProducer;
+import com.bookmyshow.bookingservice.redis.SeatLockService;
 import com.bookmyshow.bookingservice.repository.BookingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,27 +15,38 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Phase 2 BookingService
+ *
+ * Key changes from Phase 1:
+ *  ✅ Seat locking via Redis (TTL=5min) — prevents double-booking during payment
+ *  ✅ Payment triggered via Kafka event (async) — no blocking REST call to payment-service
+ *  ✅ Saga pattern — PaymentResultConsumer handles SUCCESS / FAILURE compensation
+ *  ✅ confirmPayment() REST removed — payment is now fully event-driven
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookingService {
 
-    private final BookingRepository bookingRepository;
-    private final ServiceClients    serviceClients;
+    private final BookingRepository    bookingRepository;
+    private final ServiceClients       serviceClients;
+    private final SeatLockService      seatLockService;
+    private final BookingEventProducer eventProducer;
 
-    /**
-     * STEP 1 – Create a PENDING booking.
-     * Validates show + seats, persists booking, marks seats BOOKED in movie-service.
-     * Client must then call confirmPayment() to finalise.
-     */
+    // ─────────────────────────────────────────────────────────────────
+    //  STEP 1: createBooking → Redis lock → Kafka publish
+    // ─────────────────────────────────────────────────────────────────
+
     @Transactional
     public BookingDTO.BookingResponse createBooking(BookingDTO.BookingRequest req) {
 
-        // 1. Fetch show details from movie-service
+        // 1. Fetch show from movie-service
         ServiceClients.ShowDetails show = serviceClients.getShow(req.getShowId());
         if (show == null)
             throw new ResourceNotFoundException("Show not found: " + req.getShowId());
@@ -41,14 +55,14 @@ public class BookingService {
         if (show.getAvailableSeats() < req.getSeatIds().size())
             throw new BusinessException("Not enough seats available");
 
-        // 2. Validate requested seats are AVAILABLE
+        // 2. Validate seats are AVAILABLE
         List<ServiceClients.SeatDetails> allSeats = serviceClients.getSeats(req.getShowId());
         Set<Long> availableSeatIds = allSeats.stream()
                 .filter(s -> "AVAILABLE".equals(s.getStatus()))
                 .map(ServiceClients.SeatDetails::getId)
                 .collect(Collectors.toSet());
 
-        List<Long> requestedIds = req.getSeatIds();
+        List<Long>   requestedIds     = req.getSeatIds();
         List<String> requestedNumbers = allSeats.stream()
                 .filter(s -> requestedIds.contains(s.getId()))
                 .map(ServiceClients.SeatDetails::getSeatNumber)
@@ -56,13 +70,12 @@ public class BookingService {
 
         for (Long seatId : requestedIds) {
             if (!availableSeatIds.contains(seatId))
-                throw new BusinessException("Seat " + seatId + " is already booked or does not belong to this show");
+                throw new BusinessException("Seat " + seatId + " is not available");
         }
 
-        // 3. Calculate total
         BigDecimal total = show.getPrice().multiply(BigDecimal.valueOf(requestedIds.size()));
 
-        // 4. Persist PENDING booking
+        // 3. Persist PENDING booking
         Booking booking = Booking.builder()
                 .userId(req.getUserId())
                 .showId(req.getShowId())
@@ -78,63 +91,43 @@ public class BookingService {
                 .build();
         booking = bookingRepository.save(booking);
 
-        // 5. Lock seats in movie-service (Phase 2: Redis TTL instead)
-        serviceClients.markSeatsBooked(requestedIds);
-        log.info("Booking {} created (PENDING) – seats locked: {}", booking.getId(), requestedIds);
-
-        return toResponse(booking);
-    }
-
-    /**
-     * STEP 2 – Confirm payment.
-     * Calls payment-service → on success marks CONFIRMED, on failure rolls back seats.
-     */
-    @Transactional
-    public BookingDTO.BookingResponse confirmPayment(BookingDTO.PaymentRequest req) {
-
-        Booking booking = findOrThrow(req.getBookingId());
-
-        if (booking.getStatus() != Booking.BookingStatus.PENDING)
-            throw new BusinessException("Booking is not in PENDING state");
-
-        // Call payment-service
-        ServiceClients.PaymentResult result = serviceClients.processPayment(
-                booking.getId(), booking.getTotalAmount(), req.getPaymentMethod());
-
-        if (result != null && "SUCCESS".equals(result.getStatus())) {
-            booking.setStatus(Booking.BookingStatus.CONFIRMED);
-            booking.setPaymentId(result.getPaymentId());
-            bookingRepository.save(booking);
-            log.info("Booking {} CONFIRMED – paymentId: {}", booking.getId(), result.getPaymentId());
-
-            // Fire-and-forget notification
-            try {
-                serviceClients.sendNotification(
-                        booking.getUserId(),
-                        "BOOKING_CONFIRMED",
-                        buildConfirmationMessage(booking),
-                        booking.getId());
-            } catch (Exception e) {
-                log.warn("Notification failed for booking {} – will retry in Phase 2 via Kafka", booking.getId());
-            }
-        } else {
-            // Payment failed – release seats
+        // 4. ✅ Redis seat lock — all-or-nothing across all requested seats
+        boolean locked = seatLockService.lockSeats(req.getShowId(), requestedIds, booking.getId());
+        if (!locked) {
             booking.setStatus(Booking.BookingStatus.CANCELLED);
             bookingRepository.save(booking);
-            serviceClients.markSeatsAvailable(booking.getSeatIds());
-            log.warn("Booking {} CANCELLED – payment failed", booking.getId());
-            throw new BusinessException("Payment failed. Seats have been released.");
+            throw new BusinessException(
+                    "One or more seats are being booked by another user. Please try again.");
         }
+        log.info("🔒 Seats Redis-locked | bookingId={} | seats={}", booking.getId(), requestedIds);
 
+        // 5. ✅ Publish booking-created to Kafka → Payment Service picks it up async
+        BookingCreatedEvent event = BookingCreatedEvent.builder()
+                .bookingId(booking.getId())
+                .userId(booking.getUserId())
+                .showId(booking.getShowId())
+                .movieTitle(booking.getMovieTitle())
+                .theaterName(booking.getTheaterName())
+                .theaterCity(booking.getTheaterCity())
+                .showTime(booking.getShowTime())
+                .seatIds(requestedIds)
+                .seatNumbers(requestedNumbers)
+                .totalAmount(total)
+                .paymentMethod(req.getPaymentMethod())
+                .createdAt(LocalDateTime.now())
+                .build();
+        eventProducer.publishBookingCreated(event);
+
+        log.info("📤 [Kafka] booking-created published | bookingId={}", booking.getId());
         return toResponse(booking);
     }
 
-    /**
-     * Cancel a PENDING or CONFIRMED booking, release seats.
-     */
+    // ─────────────────────────────────────────────────────────────────
+    //  Cancel booking (user-initiated)
+    // ─────────────────────────────────────────────────────────────────
+
     @Transactional
     public BookingDTO.BookingResponse cancelBooking(Long bookingId) {
-
         Booking booking = findOrThrow(bookingId);
 
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED)
@@ -145,19 +138,23 @@ public class BookingService {
         booking.setStatus(Booking.BookingStatus.CANCELLED);
         bookingRepository.save(booking);
 
-        serviceClients.markSeatsAvailable(booking.getSeatIds());
-        log.info("Booking {} CANCELLED – seats released: {}", bookingId, booking.getSeatIds());
+        seatLockService.releaseSeatLock(booking.getShowId(), booking.getSeatIds());
+
+        try { serviceClients.markSeatsAvailable(booking.getSeatIds()); }
+        catch (Exception e) { log.error("Failed to release seats in movie-service for booking {}", bookingId); }
 
         try {
-            serviceClients.sendNotification(
-                    booking.getUserId(), "BOOKING_CANCELLED",
+            serviceClients.sendNotification(booking.getUserId(), "BOOKING_CANCELLED",
                     "Your booking #" + bookingId + " has been cancelled.", bookingId);
-        } catch (Exception e) {
-            log.warn("Cancel notification failed for booking {}", bookingId);
-        }
+        } catch (Exception e) { log.warn("Cancel notification failed for booking {}", bookingId); }
 
+        log.info("❌ Booking {} CANCELLED by user", bookingId);
         return toResponse(booking);
     }
+
+    // ─────────────────────────────────────────────────────────────────
+    //  Queries
+    // ─────────────────────────────────────────────────────────────────
 
     public BookingDTO.BookingResponse getBooking(Long id) {
         return toResponse(findOrThrow(id));
@@ -173,17 +170,13 @@ public class BookingService {
                 .stream().map(this::toResponse).toList();
     }
 
-    /* ─── helpers ─── */
+    // ─────────────────────────────────────────────────────────────────
+    //  Helpers
+    // ─────────────────────────────────────────────────────────────────
 
     private Booking findOrThrow(Long id) {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + id));
-    }
-
-    private String buildConfirmationMessage(Booking b) {
-        return String.format("Booking confirmed! %s | %s, %s | Seats: %s | Amount: ₹%.2f | Booking ID: %d",
-                b.getMovieTitle(), b.getTheaterName(), b.getTheaterCity(),
-                b.getSeatNumbers(), b.getTotalAmount(), b.getId());
     }
 
     private BookingDTO.BookingResponse toResponse(Booking b) {
